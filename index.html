@@ -72,7 +72,9 @@ main{padding:20px;max-width:1280px;margin:0 auto}
 .lab{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px;align-items:start}
 .vp{position:relative;aspect-ratio:4/3;border:1px solid var(--line);border-radius:6px;overflow:hidden;background-color:var(--surface);
 background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:24px 24px}
-.vp canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.vp canvas,.vp video{position:absolute;inset:0;width:100%;height:100%;display:block}
+.vp video{object-fit:cover}
+.vp.cam{position:fixed;inset:0;z-index:50;aspect-ratio:auto;border:0;border-radius:0;background:#000}
 .vpmsg{position:absolute;left:12px;bottom:10px;margin:0;font:400 13px var(--mono);color:var(--muted);background:var(--surface);padding:2px 6px}
 .xr{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
 .qrmini{display:flex;gap:12px;align-items:center;margin-top:12px}
@@ -100,6 +102,7 @@ background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradien
   <div class="lab">
     <div>
       <div class="vp" id="vp">
+        <video id="cam" playsinline muted hidden></video>
         <canvas id="gl"></canvas>
         <p class="vpmsg" id="vpmsg">3D sahna yuklanmoqda…</p>
       </div>
@@ -280,8 +283,8 @@ background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradien
       <h2>iPhone va iPad (AR)</h2>
       <ol>
         <li>Saytni Safari brauzerida oching.</li>
-        <li>«AR rejimga kirish» tugmasini bosing.</li>
-        <li>Detal AR Quick Look oynasida ochiladi. Bu rejimda kesim ishlamaydi.</li>
+        <li>«AR rejimga kirish» tugmasini bosing, kamera va harakat datchigiga ruxsat bering.</li>
+        <li>Detalni stol ustiga mahkam qoʻyish uchun «Stolga qoʻyish» tugmasini bosing (AR Quick Look, kesimsiz).</li>
       </ol>
     </div>
     <div class="card">
@@ -325,7 +328,7 @@ background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradien
 
 <style>
 .ar-ui{display:none}
-.ar-ui.on{display:flex;position:fixed;inset:0;flex-direction:column;justify-content:space-between;pointer-events:none;padding:14px;color:#fff}
+.ar-ui.on{display:flex;position:fixed;inset:0;z-index:60;flex-direction:column;justify-content:space-between;pointer-events:none;padding:14px;color:#fff}
 .ar-ui p{margin:0;align-self:center;background:rgba(10,22,32,.72);padding:8px 12px;border-radius:6px;font-size:15px;text-align:center}
 .ar-bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;pointer-events:auto}
 .ar-bar button{background:rgba(10,22,32,.82);color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:6px;padding:10px 12px;font:500 15px var(--body)}
@@ -353,6 +356,7 @@ background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradien
     <button id="ar-rot">Burish</button>
     <button id="ar-plus">Katta</button>
     <button id="ar-minus">Kichik</button>
+    <button id="ar-ql" hidden>Stolga qoʻyish</button>
     <button id="ar-exit">Chiqish</button>
   </div>
 </div>
@@ -763,19 +767,77 @@ function resize(){
 function applyMode(){
   const arUI = $('#ar-ui');
   partRoot.visible = true;
+  const isCam = mode==='cam';
+  wrap.classList.toggle('cam', isCam);
+  document.body.style.overflow = isCam ? 'hidden' : '';
+  controls.enabled = mode==='desktop';
+  persp.fov = isCam ? 60 : 40;
+  if(!isCam){ video.hidden = true; }
+  stage.rotation.set(0,0,0);
   if(mode==='desktop'){
     stage.position.set(0,0,0); stage.scale.setScalar(1);
     room.visible = false; scene.background = null; reticle.visible = false;
     planes.visible = $('#chk-planes').checked; arUI.classList.remove('on');
-    resize();
   } else if(mode==='vr'){
     stage.position.set(0,1.25,-1.2); stage.scale.setScalar(0.42);
     room.visible = true; scene.background = bgVR; planes.visible = true; drawPanel();
   } else {
     stage.position.set(0,-0.25,-0.7); stage.scale.setScalar(0.14);
     room.visible = false; scene.background = null; planes.visible = false; arUI.classList.add('on');
+    if(isCam){
+      persp.position.set(0,0,0); persp.quaternion.identity(); stage.position.set(0,-0.2,-0.7);
+      $('#ar-hint').textContent = 'Telefonni burib detalga qarang. Bir barmoq: aylantirish. Ikki barmoq: oʻlcham. Ekranga bosish: detalni oldingizga qoʻyish.';
+    }
   }
+  resize();
   drawDirty = true;
+}
+
+/* ---------- Kamera AR: ARCore yoki ARKit talab qilmaydi, istalgan telefonda ishlaydi ---------- */
+const video = $('#cam');
+let camStream = null, camOrient = null, camPlaced = false;
+const _e = new THREE.Euler(), _q1 = new THREE.Quaternion(-Math.SQRT1_2,0,0,Math.SQRT1_2), _q0 = new THREE.Quaternion(), _f = new THREE.Vector3();
+function onOrient(e){ if(e.alpha==null && e.beta==null) return; camOrient = {a:e.alpha||0, b:e.beta||0, g:e.gamma||0}; }
+function camQuat(){
+  const D = Math.PI/180, o = camOrient;
+  const ang = ((screen.orientation && screen.orientation.angle) || window.orientation || 0)*D;
+  _e.set(o.b*D, o.a*D, -o.g*D, 'YXZ');
+  persp.quaternion.setFromEuler(_e).multiply(_q1).multiply(_q0.setFromAxisAngle(Z, -ang));
+}
+function placeInFront(){
+  _f.set(0,0,-1).applyQuaternion(persp.quaternion); _f.y = 0;
+  if(_f.lengthSq() < 1e-4) _f.set(0,0,-1);
+  _f.normalize();
+  stage.position.copy(_f).multiplyScalar(0.7); stage.position.y = -0.2;
+  stage.rotation.set(0, Math.atan2(-_f.x, -_f.z), 0);
+  camPlaced = true;
+}
+async function startCam(noCamera){
+  const note = $('#xr-note');
+  let perm = null;
+  try{ if(window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission==='function') perm = DeviceOrientationEvent.requestPermission(); }catch(e){}
+  if(noCamera!==true){
+    try{
+      if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('brauzer kamerani qoʻllamaydi');
+      camStream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}, audio:false});
+      video.srcObject = camStream; video.hidden = false;
+      try{ await video.play(); }catch(e){}
+    }catch(e){
+      note.textContent = 'Kamera ochilmadi. Brauzer soʻraganda kameraga ruxsat bering va qayta bosing. (' + e.message + ')';
+      return;
+    }
+  }
+  if(perm){ try{ await perm; }catch(e){} }
+  setOrtho(false); camOrient = null; camPlaced = false;
+  window.addEventListener('deviceorientation', onOrient);
+  note.textContent = '';
+  mode = 'cam'; applyMode();
+}
+function stopCam(){
+  window.removeEventListener('deviceorientation', onOrient);
+  if(camStream){ camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+  video.srcObject = null;
+  mode = 'desktop'; applyMode(); setView('iso');
 }
 let hitSource = null, grab = null, controllersReady = false;
 const btnPrev = {}, _qt = new THREE.Quaternion();
@@ -857,7 +919,10 @@ async function enterAR(){
       $('#ar-hint').textContent = 'Telefonni stol yuzasiga qarating. Halqa chiqqach ekranga bosing.';
     }catch(e){ hitSource = null; }
     session.addEventListener('end', () => { hitSource = null; mode = 'desktop'; applyMode(); });
-  }catch(e){ $('#xr-note').textContent = 'AR rejim ochilmadi: ' + e.message; }
+  }catch(e){
+    if(isPhone()) startCam();
+    else $('#xr-note').textContent = 'AR rejim ochilmadi: ' + e.message;
+  }
 }
 async function iosAR(){
   const note = $('#xr-note');
@@ -876,11 +941,12 @@ async function iosAR(){
     note.textContent = 'Detal AR Quick Look oynasida ochildi.';
   }catch(e){ note.textContent = 'AR modeli tayyorlanmadi: ' + e.message; }
 }
+function isIOS(){ const ua = navigator.userAgent||''; return /iPad|iPhone|iPod/.test(ua) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints > 1); }
+function isPhone(){ const ua = navigator.userAgent||''; return !/OculusBrowser|Quest/i.test(ua) && (/Android/i.test(ua) || isIOS()); }
 async function detectXR(){
   const bVR = $('#btn-vr'), bAR = $('#btn-ar'), note = $('#xr-note');
   let embedded = false; try{ embedded = window.self !== window.top; }catch(e){ embedded = true; }
-  const ua = navigator.userAgent || '';
-  const ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints > 1);
+  const phone = isPhone();
   let vr = false, ar = false;
   if(navigator.xr){
     try{ vr = await navigator.xr.isSessionSupported('immersive-vr'); }catch(e){}
@@ -888,14 +954,12 @@ async function detectXR(){
   }
   if(vr){ bVR.disabled = false; bVR.addEventListener('click', enterVR); }
   if(ar){ bAR.disabled = false; bAR.addEventListener('click', enterAR); }
-  else if(ios){ bAR.disabled = false; bAR.addEventListener('click', iosAR); }
+  else if(phone){ bAR.disabled = false; bAR.addEventListener('click', () => startCam()); }
+  if(isIOS()){ const ql = $('#ar-ql'); ql.hidden = false; ql.addEventListener('click', iosAR); }
   const parts = [];
-  if(!vr) parts.push('VR uchun saytni Quest brauzerida oching.');
-  const android = /Android/i.test(ua);
-  if(!ar && !ios) parts.push(android
-    ? 'AR ochilmadi: saytni Chrome brauzerida oching va telefonda «Google Play Services for AR» oʻrnatilganini tekshiring.'
-    : 'AR uchun Android (Chrome) yoki iPhone (Safari) kerak.');
-  if(embedded && (!vr || (!ar && !ios))) parts.push('Koʻrib chiqish oynasida VR va AR bloklangan boʻlishi mumkin; sayt oʻz manzilida ochilganda ishlaydi.');
+  if(!vr && !phone) parts.push('VR uchun saytni Quest brauzerida oching.');
+  if(!ar && !phone) parts.push('AR uchun saytni telefonda oching.');
+  if(embedded && phone) parts.push('Koʻrib chiqish oynasida kamera bloklangan; AR sayt oʻz manzilida ochilganda ishlaydi.');
   note.textContent = parts.join(' ');
 }
 
@@ -998,7 +1062,33 @@ function init(){
   $('#ar-rot').addEventListener('click', () => { partRoot.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(Y, Math.PI/4)); drawDirty = true; });
   $('#ar-plus').addEventListener('click', () => stage.scale.setScalar(clamp(stage.scale.x*1.25, 0.04, 0.6)));
   $('#ar-minus').addEventListener('click', () => stage.scale.setScalar(clamp(stage.scale.x/1.25, 0.04, 0.6)));
-  $('#ar-exit').addEventListener('click', () => { const s = renderer.xr.getSession(); if(s) s.end(); });
+  $('#ar-exit').addEventListener('click', () => { const s = renderer.xr.getSession(); if(s) s.end(); else if(mode==='cam') stopCam(); });
+  // Kamera AR: barmoq bilan aylantirish, ikki barmoq bilan oʻlcham, bosish bilan qayta joylash
+  const ptrs = new Map(); let pinch0 = 0, scale0 = 1, moved = 0, downT = 0;
+  canvas.addEventListener('pointerdown', e => {
+    if(mode!=='cam') return;
+    ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    if(ptrs.size===1){ moved = 0; downT = performance.now(); }
+    if(ptrs.size===2){ const [a,b] = [...ptrs.values()]; pinch0 = Math.hypot(a.x-b.x, a.y-b.y); scale0 = stage.scale.x; }
+  });
+  canvas.addEventListener('pointermove', e => {
+    if(mode!=='cam' || !ptrs.has(e.pointerId)) return;
+    const p = ptrs.get(e.pointerId), dx = e.clientX-p.x, dy = e.clientY-p.y; p.x = e.clientX; p.y = e.clientY;
+    if(ptrs.size===1){
+      moved += Math.abs(dx)+Math.abs(dy);
+      partRoot.quaternion.premultiply(_qt.setFromAxisAngle(Y, dx*0.01)).premultiply(_qt.setFromAxisAngle(X, dy*0.01));
+      drawDirty = true;
+    } else if(ptrs.size===2 && pinch0 > 0){
+      const [a,b] = [...ptrs.values()];
+      stage.scale.setScalar(clamp(scale0*Math.hypot(a.x-b.x, a.y-b.y)/pinch0, 0.04, 0.6)); moved += 10;
+    }
+  });
+  const ptrUp = e => {
+    if(!ptrs.has(e.pointerId)) return;
+    ptrs.delete(e.pointerId);
+    if(mode==='cam' && ptrs.size===0 && moved < 8 && performance.now()-downT < 350 && camOrient) placeInFront();
+  };
+  canvas.addEventListener('pointerup', ptrUp); canvas.addEventListener('pointercancel', ptrUp);
   document.querySelectorAll('[data-demo]').forEach(b => b.addEventListener('click', () => {
     const d = b.dataset.demo;
     location.hash = '#laboratoriya';
@@ -1037,12 +1127,13 @@ function init(){
     if(cutMode!=='off') clipW.copy(clipL).applyMatrix4(partRoot.matrixWorld);
     else { clipW.normal.set(0,-1,0); clipW.constant = 1e4; }
     if(mode==='desktop') controls.update();
+    if(mode==='cam' && camOrient){ camQuat(); if(!camPlaced) placeInFront(); }
     renderer.render(scene, cam);
   });
 
   msg.hidden = true; window.__mgReady = true;
   window.__mg = {
-    enterVR, enterAR, iosAR,
+    enterVR, enterAR, iosAR, stopCam, camTest: () => startCam(true),
     state: () => ({mode, current, cutMode, unfold}),
     preview(m){
       setOrtho(false); mode = m; applyMode();
