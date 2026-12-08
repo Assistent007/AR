@@ -160,6 +160,7 @@ background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradien
         <button class="btn" data-view="sheet">Yoyilgan chizma</button>
       </div>
       <label for="chk-ortho"><input type="checkbox" id="chk-ortho"> Parallel proyeksiya (perspektivasiz)</label>
+      <label for="chk-wire"><input type="checkbox" id="chk-wire"> Karkas koʻrinish (uchburchak toʻr)</label>
     </fieldset>
     <fieldset>
       <legend>Detalni 90° ga burish</legend>
@@ -1066,6 +1067,7 @@ function init(){
   $('#unfold').addEventListener('input', e => { partRoot.visible = true; setUnfold(e.target.value/100, false); });
   document.querySelectorAll('#views .btn').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
   $('#chk-ortho').addEventListener('change', e => setOrtho(e.target.checked));
+  $('#chk-wire').addEventListener('change', e => { matPart.wireframe = e.target.checked; });
   document.querySelectorAll('#rots .btn').forEach(b => b.addEventListener('click', () => rotatePart(b.dataset.rot)));
   $('#ar-bar').addEventListener('beforexrselect', e => e.preventDefault());
   $('#ar-prev').addEventListener('click', () => selectPart(current-1));
@@ -1148,6 +1150,9 @@ function init(){
   window.__mg = {
     enterVR, enterAR, iosAR, stopCam, camTest: () => startCam(true),
     state: () => ({mode, current, cutMode, unfold}),
+    thumbs: () => imgs.map(o => o.thumb),
+    stats: () => PARTS.map(p => ({name:p.name, tri:p.geos.reduce((n,g) => n + g.attributes.position.count/3, 0), sharp:p.topo.sharp.length/6, smooth:p.topo.smooth.length})),
+    look(px,py,pz,tx,ty,tz){ persp.position.set(px,py,pz); persp.lookAt(tx,ty,tz); },
     preview(m){
       setOrtho(false); mode = m; applyMode();
       if(m==='vr'){ persp.position.set(0.25,1.6,0.9); persp.lookAt(-0.2,1.25,-1.2); }
