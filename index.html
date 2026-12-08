@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Muhandislik grafikasi VR/AR laboratoriyasi</title>
 <meta name="claude:search" content="Muhandislik grafikasi fani uchun interaktiv oʻquv sayti. Talaba detalni 3D koʻrinishda aylantiradi, kesuvchi tekislik bilan kesadi, uch koʻrinishli chizmasini koʻradi va proyeksiya tekisliklarini yoyadi. VR shlem va telefondagi AR rejimi, nazariya va test mashqlari bor. Chizmachilik qogʻozi uslubidagi och rangli sahifa.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b5cad">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MG VR/AR">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <script type="importmap">
@@ -53,6 +60,7 @@ main{padding:20px;max-width:1280px;margin:0 auto}
     <a href="#nazariya">Nazariya</a>
     <a href="#mashqlar">Mashqlar</a>
     <a href="#qurilmalar">VR va AR</a>
+    <button class="btn primary" id="btn-install" hidden>Ilovani oʻrnatish</button>
   </nav>
 </header>
 
@@ -281,6 +289,15 @@ background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradien
     </div>
   </div>
   <div class="card">
+    <h2>Ilova sifatida oʻrnatish</h2>
+    <ul>
+      <li>Android (Chrome): sahifa tepasidagi «Ilovani oʻrnatish» tugmasini bosing yoki brauzer menyusidan «Ilovani oʻrnatish» bandini tanlang.</li>
+      <li>iPhone va iPad (Safari): «Ulashish» tugmasini bosib, «Bosh ekranga qoʻshish» bandini tanlang.</li>
+      <li>Kompyuter (Chrome, Edge): manzil qatoridagi oʻrnatish belgisini bosing.</li>
+    </ul>
+    <p class="note" id="install-note" style="margin:8px 0 0">Bir marta ochilgandan keyin ilova internetsiz ham ishga tushadi.</p>
+  </div>
+  <div class="card">
     <h2>VR boshqaruvi</h2>
     <table class="keys">
       <tr><td>Trigger</td><td>Oʻng qoʻlda keyingi detal, chap qoʻlda oldingi detal</td></tr>
@@ -340,6 +357,19 @@ background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradien
     window.dispatchEvent(new CustomEvent('mg:route',{detail:h}));
   }
   window.addEventListener('hashchange',show); show();
+  // Ilova sifatida oʻrnatish (PWA)
+  var deferred=null, ib=document.getElementById('btn-install'), embedded=false;
+  try{ embedded = window.self!==window.top; }catch(e){ embedded=true; }
+  window.addEventListener('beforeinstallprompt',function(e){ e.preventDefault(); deferred=e; ib.hidden=false; });
+  ib.addEventListener('click',function(){
+    if(!deferred) return;
+    deferred.prompt();
+    deferred.userChoice.then(function(){ deferred=null; ib.hidden=true; });
+  });
+  window.addEventListener('appinstalled',function(){ ib.hidden=true; });
+  if('serviceWorker' in navigator && !embedded && /^https?:$/.test(location.protocol)){
+    try{ navigator.serviceWorker.register('sw.js').catch(function(){}); }catch(e){}
+  }
   setTimeout(function(){
     if(!window.__mgReady){
       var m=document.getElementById('vpmsg');
