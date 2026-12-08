@@ -1,5 +1,5 @@
 // Muhandislik grafikasi VR/AR laboratoriyasi: oflayn ishlash uchun kesh
-const CACHE = 'mg-v5';
+const CACHE = 'mg-v6';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 const LIB_HOSTS = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
@@ -17,7 +17,7 @@ self.addEventListener('fetch', e => {
   if (!same && !LIB_HOSTS.includes(url.hostname)) return;
   if (same) {
     // Sayt fayllari: avval tarmoq (yangilanishlar kelsin), tarmoq boʻlmasa kesh
-    e.respondWith(fetch(req).then(res => {
+    e.respondWith(fetch(req.url, {cache: 'no-store'}).then(res => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
       return res;
     }).catch(() => caches.match(req, {ignoreSearch: true}).then(m => m || caches.match('./index.html'))));
