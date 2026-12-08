@@ -980,11 +980,20 @@ function snap(rt, toSRGB){
   const x = small.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(big, 0, 0, 256, 256);
   return small.toDataURL('image/png');
 }
+const sigCv = document.createElement('canvas'); sigCv.width = sigCv.height = 20;
+function sigOf(){   // oxirgi olingan tasvirning qoʻpol izi: bir xil koʻrinishlarni aniqlash uchun
+  const x = sigCv.getContext('2d', {willReadFrequently:true}); x.drawImage(big, 0, 0, 20, 20);
+  const d = x.getImageData(0,0,20,20).data; let out = '';
+  for(let i=0;i<d.length;i+=4) out += d[i] < 225 ? '1' : '0';
+  return out;
+}
+function sameSig(a, b){ let n = 0; for(let i=0;i<a.length;i++) if(a[i]!==b[i]) n++; return n <= 8; }
 function prepareImages(){
   const I = new THREE.Quaternion();
   PARTS.forEach((part, i) => {
     renderViews(part, I);
-    const o = {front:snap(rts.front,false), top:snap(rts.top,false), left:snap(rts.left,false)};
+    const o = {sig:{}};
+    for(const k of ['front','top','left']){ o[k] = snap(rts[k], false); o.sig[k] = sigOf(); }
     thumbRoot.clear();
     for(const geo of part.geos){ thumbRoot.add(new THREE.Mesh(geo, thumbMat)); thumbRoot.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo,25), thumbEdge)); }
     withTarget(() => { renderer.setRenderTarget(thumbRT); renderer.clear(); renderer.render(thumbScene, thumbCam); });
@@ -1015,11 +1024,15 @@ function newQuestion(){
     $('#q-prompt').textContent = 'Detal berilgan. Uning ' + VNAME[vk] + ' toping.';
     given.className = 'given';
     given.append(imgEl(imgs[qPart].thumb, 'Detalning yaqqol tasviri'));
-    const right = imgs[qPart][vk], urls = [right];
-    for(const k of ['front','top','left']) if(!urls.includes(imgs[qPart][k])) urls.push(imgs[qPart][k]);
+    const right = imgs[qPart][vk], seen = [imgs[qPart].sig[vk]], list = [right];
+    const add = (i, k) => {
+      const g = imgs[i].sig[k];
+      if(list.length < 4 && !seen.some(q => sameSig(q, g))){ seen.push(g); list.push(imgs[i][k]); }
+    };
+    for(const k of ['front','top','left']) add(qPart, k);
     const pool = shuffle(PARTS.map((_,i) => i).filter(i => i!==qPart));
-    for(const i of pool){ for(const k of shuffle(['front','top','left'])){ if(urls.length<4 && !urls.includes(imgs[i][k])) urls.push(imgs[i][k]); } }
-    options = shuffle(urls.slice(0,4)).map(u => ({src:u, ok:u===right}));
+    for(const i of pool) for(const k of shuffle(['front','top','left'])) add(i, k);
+    options = shuffle(list).map(u => ({src:u, ok:u===right}));
   }
   options.forEach((o, n) => {
     const b = document.createElement('button'); b.className = 'opt'; b.type = 'button';
