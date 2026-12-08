@@ -330,9 +330,6 @@ background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradien
 .ar-ui{display:none}
 .ar-ui.on{display:flex;position:fixed;inset:0;z-index:60;flex-direction:column;justify-content:space-between;pointer-events:none;padding:14px;color:#fff}
 .ar-ui p{margin:0;align-self:center;background:rgba(10,22,32,.72);padding:8px 12px;border-radius:6px;font-size:15px;text-align:center}
-.ar-top{display:flex;flex-direction:column;gap:8px;align-items:center}
-.ar-diag{pointer-events:auto;background:rgba(60,40,0,.85);border:1px solid #f0b429;border-radius:6px;padding:8px 12px;font-size:14px;max-width:520px;text-align:center}
-.ar-diag a{color:#ffd166;font-weight:600;white-space:nowrap}
 .ar-bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;pointer-events:auto}
 .ar-bar button{background:rgba(10,22,32,.82);color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:6px;padding:10px 12px;font:500 15px var(--body)}
 </style>
@@ -350,10 +347,7 @@ background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradien
 </dialog>
 
 <div class="ar-ui" id="ar-ui">
-  <div class="ar-top">
-    <p id="ar-hint">Telefonni stol yuzasiga qarating.</p>
-    <div id="ar-diag" class="ar-diag" hidden><span id="ar-diag-text"></span> <a id="ar-diag-link" hidden></a></div>
-  </div>
+  <p id="ar-hint">Telefonni stol yuzasiga qarating.</p>
   <div class="ar-bar" id="ar-bar">
     <button id="ar-prev">Oldingi</button>
     <button id="ar-next">Keyingi</button>
@@ -779,7 +773,6 @@ function applyMode(){
   controls.enabled = mode==='desktop';
   persp.fov = isCam ? 60 : 40;
   if(!isCam){ video.hidden = true; }
-  showDiag(isCam);
   stage.rotation.set(0,0,0);
   if(mode==='desktop'){
     stage.position.set(0,0,0); stage.scale.setScalar(1);
@@ -927,7 +920,6 @@ async function enterAR(){
     }catch(e){ hitSource = null; }
     session.addEventListener('end', () => { hitSource = null; mode = 'desktop'; applyMode(); });
   }catch(e){
-    arInfo.error = e.message || String(e);
     if(isPhone()) startCam();
     else $('#xr-note').textContent = 'AR rejim ochilmadi: ' + e.message;
   }
@@ -949,26 +941,6 @@ async function iosAR(){
     note.textContent = 'Detal AR Quick Look oynasida ochildi.';
   }catch(e){ note.textContent = 'AR modeli tayyorlanmadi: ' + e.message; }
 }
-const arInfo = {reason:'', error:''};
-function arDiag(){
-  const r = arInfo.reason;
-  let text = '', label = '', href = '';
-  if(r==='ios') text = 'iPhone brauzerlarida veb-sahifa ichida haqiqiy AR ishlamaydi, shuning uchun soddalashtirilgan kamera rejimi ochildi. Detalni xonaga mahkam qoʻyib, atrofida aylanish uchun «Stolga qoʻyish» tugmasini bosing.';
-  else if(r==='noxr'){
-    text = 'Bu brauzer ARCore bilan ishlamaydi, shuning uchun soddalashtirilgan kamera rejimi ochildi. Haqiqiy AR uchun saytni Chrome brauzerida oching.';
-    label = 'Chrome brauzerida ochish'; href = 'intent://' + location.host + location.pathname + '#Intent;scheme=https;package=com.android.chrome;end';
-  } else if(r==='nosupport'){
-    text = 'Chrome bu telefonda ARCore xizmatini topmadi, shuning uchun soddalashtirilgan kamera rejimi ochildi. «Google Play Services for AR» ilovasini oʻrnating yoki yangilang.';
-    label = 'Play Marketda ochish'; href = 'https://play.google.com/store/apps/details?id=com.google.ar.core';
-  } else if(arInfo.error) text = 'Haqiqiy AR ochilmadi (' + arInfo.error + '), shuning uchun soddalashtirilgan kamera rejimi ochildi.';
-  return {text, label, href};
-}
-function showDiag(on){
-  const box = $('#ar-diag'), d = arDiag(), a = $('#ar-diag-link');
-  box.hidden = !(on && d.text);
-  $('#ar-diag-text').textContent = d.text;
-  a.hidden = !d.href; a.textContent = d.label; if(d.href) a.href = d.href; else a.removeAttribute('href');
-}
 function isIOS(){ const ua = navigator.userAgent||''; return /iPad|iPhone|iPod/.test(ua) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints > 1); }
 function isPhone(){ const ua = navigator.userAgent||''; return !/OculusBrowser|Quest/i.test(ua) && (/Android/i.test(ua) || isIOS()); }
 async function detectXR(){
@@ -984,10 +956,7 @@ async function detectXR(){
   if(ar){ bAR.disabled = false; bAR.addEventListener('click', enterAR); }
   else if(phone){ bAR.disabled = false; bAR.addEventListener('click', () => startCam()); }
   if(isIOS()){ const ql = $('#ar-ql'); ql.hidden = false; ql.addEventListener('click', iosAR); }
-  arInfo.reason = ar ? 'ok' : isIOS() ? 'ios' : !navigator.xr ? 'noxr' : 'nosupport';
   const parts = [];
-  if(phone && !embedded) parts.push(ar ? 'Haqiqiy AR (ARCore) tayyor: detal xonada joyida turadi, atrofida aylanib koʻrish mumkin.'
-    : 'Haqiqiy AR bu yerda yoqilmagan, AR tugmasi soddalashtirilgan kamera rejimini ochadi. Sababi AR ichida koʻrsatiladi.');
   if(!vr && !phone) parts.push('VR uchun saytni Quest brauzerida oching.');
   if(!ar && !phone) parts.push('AR uchun saytni telefonda oching.');
   if(embedded && phone) parts.push('Koʻrib chiqish oynasida kamera bloklangan; AR sayt oʻz manzilida ochilganda ishlaydi.');
@@ -1165,7 +1134,7 @@ function init(){
   msg.hidden = true; window.__mgReady = true;
   window.__mg = {
     enterVR, enterAR, iosAR, stopCam, camTest: () => startCam(true),
-    state: () => ({mode, current, cutMode, unfold}), arInfo,
+    state: () => ({mode, current, cutMode, unfold}),
     preview(m){
       setOrtho(false); mode = m; applyMode();
       if(m==='vr'){ persp.position.set(0.25,1.6,0.9); persp.lookAt(-0.2,1.25,-1.2); }
