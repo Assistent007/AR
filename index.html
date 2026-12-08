@@ -75,6 +75,8 @@ background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradien
 .vp canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .vpmsg{position:absolute;left:12px;bottom:10px;margin:0;font:400 13px var(--mono);color:var(--muted);background:var(--surface);padding:2px 6px}
 .xr{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+.qrmini{display:flex;gap:12px;align-items:center;margin-top:12px}
+.qrmini .code{background:#fff;padding:4px;border:1px solid var(--line);line-height:0;flex:none}
 .draw h2{font-size:18px;margin-bottom:10px}
 .sheet{display:grid;grid-template-columns:1fr 1fr;gap:0;border:2px solid #16212b;background:#fff;color:#16212b}
 .sheet figure{margin:0;border:1px solid #cdd6de;position:relative}
@@ -105,6 +107,10 @@ background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradien
         <button class="btn primary" id="btn-vr" disabled>VR rejimga kirish</button>
         <button class="btn primary" id="btn-ar" disabled>AR rejimga kirish</button>
         <span class="note" id="xr-note">Qurilma tekshirilmoqda…</span>
+      </div>
+      <div class="qrmini" id="qr-lab" hidden>
+        <div class="code"></div>
+        <span class="note">Telefonda AR koʻrish uchun QR kodni skanerlang.</span>
       </div>
     </div>
     <aside class="draw">
@@ -250,7 +256,6 @@ background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradien
 .keys td:first-child{font:500 13px var(--mono);white-space:nowrap}
 .qr{display:flex;flex-wrap:wrap;gap:16px;align-items:center}
 .qr .code{background:#fff;padding:8px;border:1px solid var(--line);line-height:0}
-.qr .url{font:400 13px var(--mono);word-break:break-all}
 </style>
 <section id="qurilmalar" class="view dev" hidden>
   <h1>VR va AR rejimlari</h1>
@@ -291,9 +296,8 @@ background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradien
   <div class="card">
     <h2>Ilova sifatida oʻrnatish</h2>
     <ul>
-      <li>Android (Chrome): sahifa tepasidagi «Ilovani oʻrnatish» tugmasini bosing yoki brauzer menyusidan «Ilovani oʻrnatish» bandini tanlang.</li>
-      <li>iPhone va iPad (Safari): «Ulashish» tugmasini bosib, «Bosh ekranga qoʻshish» bandini tanlang.</li>
-      <li>Kompyuter (Chrome, Edge): manzil qatoridagi oʻrnatish belgisini bosing.</li>
+      <li>Android: saytni Chrome brauzerida oching va sahifa tepasidagi «Ilovani oʻrnatish» tugmasini bosing.</li>
+      <li>iPhone: saytni Safari brauzerida oching, «Ulashish» tugmasini bosib, «Bosh ekranga qoʻshish» bandini tanlang.</li>
     </ul>
     <p class="note" id="install-note" style="margin:8px 0 0">Bir marta ochilgandan keyin ilova internetsiz ham ishga tushadi.</p>
   </div>
@@ -312,10 +316,7 @@ background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradien
     <h2>Telefonda ochish</h2>
     <div class="qr">
       <div class="code" id="qr-code" hidden></div>
-      <div>
-        <p class="note" id="qr-note" style="margin:0 0 6px">QR kod tayyorlanmoqda…</p>
-        <div class="url" id="qr-url"></div>
-      </div>
+      <p class="note" id="qr-note" style="margin:0">QR kod tayyorlanmoqda…</p>
     </div>
   </div>
 </section>
@@ -329,6 +330,19 @@ background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradien
 .ar-bar{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;pointer-events:auto}
 .ar-bar button{background:rgba(10,22,32,.82);color:#fff;border:1px solid rgba(255,255,255,.5);border-radius:6px;padding:10px 12px;font:500 15px var(--body)}
 </style>
+<style>
+#install-dlg{border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:18px 20px;max-width:min(92vw,420px)}
+#install-dlg::backdrop{background:rgba(10,22,32,.55)}
+#install-dlg h2{font-size:21px;margin-bottom:8px}
+#install-dlg ol{margin:0 0 14px;padding-left:20px}
+#install-dlg li{margin:5px 0}
+</style>
+<dialog id="install-dlg">
+  <h2>Ilovani oʻrnatish</h2>
+  <ol id="install-steps"></ol>
+  <button class="btn primary" id="install-close">Tushunarli</button>
+</dialog>
+
 <div class="ar-ui" id="ar-ui">
   <p id="ar-hint">Telefonni stol yuzasiga qarating.</p>
   <div class="ar-bar" id="ar-bar">
@@ -357,15 +371,30 @@ background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradien
     window.dispatchEvent(new CustomEvent('mg:route',{detail:h}));
   }
   window.addEventListener('hashchange',show); show();
-  // Ilova sifatida oʻrnatish (PWA)
-  var deferred=null, ib=document.getElementById('btn-install'), embedded=false;
+  // Ilova sifatida oʻrnatish (PWA): tugma faqat telefonda koʻrinadi
+  var deferred=null, ib=document.getElementById('btn-install'), dlg=document.getElementById('install-dlg'), embedded=false;
   try{ embedded = window.self!==window.top; }catch(e){ embedded=true; }
-  window.addEventListener('beforeinstallprompt',function(e){ e.preventDefault(); deferred=e; ib.hidden=false; });
+  var ua=navigator.userAgent||'';
+  var isQuest=/OculusBrowser|Quest/i.test(ua);
+  var isIOS=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  var isAndroid=/Android/i.test(ua)&&!isQuest;
+  var standalone=(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true;
+  if((isIOS||isAndroid)&&!standalone&&!embedded) ib.hidden=false;
+  window.addEventListener('beforeinstallprompt',function(e){ e.preventDefault(); deferred=e; });
   ib.addEventListener('click',function(){
-    if(!deferred) return;
-    deferred.prompt();
-    deferred.userChoice.then(function(){ deferred=null; ib.hidden=true; });
+    if(deferred){
+      deferred.prompt();
+      deferred.userChoice.then(function(){ deferred=null; });
+      return;
+    }
+    var steps = isIOS
+      ? ['Saytni Safari brauzerida oching.','Pastdagi «Ulashish» tugmasini bosing.','«Bosh ekranga qoʻshish» bandini tanlang.','«Qoʻshish» tugmasini bosing.']
+      : ['Saytni Chrome brauzerida oching. Telegram yoki boshqa ilova ichida ochilgan boʻlsa, menyudan «Chrome brauzerida ochish» bandini tanlang.','Oʻng yuqoridagi uch nuqtali menyuni bosing.','«Bosh ekranga qoʻshish» yoki «Ilovani oʻrnatish» bandini tanlang.','«Oʻrnatish» tugmasini bosing.'];
+    var ol=document.getElementById('install-steps'); ol.innerHTML='';
+    steps.forEach(function(t){ var li=document.createElement('li'); li.textContent=t; ol.appendChild(li); });
+    if(dlg.showModal) dlg.showModal(); else dlg.setAttribute('open','');
   });
+  document.getElementById('install-close').addEventListener('click',function(){ if(dlg.close) dlg.close(); else dlg.removeAttribute('open'); });
   window.addEventListener('appinstalled',function(){ ib.hidden=true; });
   if('serviceWorker' in navigator && !embedded && /^https?:$/.test(location.protocol)){
     try{ navigator.serviceWorker.register('sw.js').catch(function(){}); }catch(e){}
@@ -703,6 +732,7 @@ function rotatePart(axis){
 }
 function setView(name){
   const dirs = {iso:[-1,1,1], front:[0,0,1], top:[0,1,0.0005], left:[-1,0,0]};
+  partRoot.visible = name!=='sheet';
   if(name==='sheet'){
     setUnfold(1, true);
     controls.target.set(A,-A,-A); cam.position.set(A,-A,10.5);
@@ -732,6 +762,7 @@ function resize(){
 /* ---------- Rejimlar: kompyuter, VR, AR ---------- */
 function applyMode(){
   const arUI = $('#ar-ui');
+  partRoot.visible = true;
   if(mode==='desktop'){
     stage.position.set(0,0,0); stage.scale.setScalar(1);
     room.visible = false; scene.background = null; reticle.visible = false;
@@ -755,7 +786,7 @@ function setupControllers(){
     const c = renderer.xr.getController(i);
     c.addEventListener('connected', e => { c.userData.hand = e.data.handedness; c.userData.kind = e.data.targetRayMode; ray.visible = e.data.targetRayMode==='tracked-pointer'; });
     c.addEventListener('select', () => onSelect(c));
-    c.addEventListener('squeezestart', () => { if(mode==='vr') grab = {c, q0: c.quaternion.clone().invert().multiply(partRoot.quaternion)}; });
+    c.addEventListener('squeezestart', () => { if(mode!=='desktop') grab = {c, q0: c.quaternion.clone().invert().multiply(partRoot.quaternion)}; });
     c.addEventListener('squeezeend', () => { if(grab && grab.c===c) grab = null; });
     const ray = new THREE.Line(rayGeo, new THREE.LineBasicMaterial({color:0x0b5cad})); ray.visible = false;
     c.add(ray); scene.add(c);
@@ -771,6 +802,8 @@ function onSelect(c){
       stage.position.setFromMatrixPosition(reticle.matrix);
       stage.position.y += (planes.visible ? A : 0.76)*stage.scale.x;
       $('#ar-hint').textContent = 'Detal qoʻyildi. Atrofida aylanib koʻring.';
+    } else if(c.userData.kind==='tracked-pointer'){
+      selectPart(current + (c.userData.hand==='left' ? -1 : 1));
     }
   } else if(mode==='vr'){
     selectPart(current + (c.userData.hand==='left' ? -1 : 1));
@@ -953,7 +986,7 @@ function init(){
   document.querySelectorAll('#cut-modes .btn').forEach(b => b.addEventListener('click', () => setCut(b.dataset.cut)));
   $('#cut-pos').addEventListener('input', e => setCutPos(e.target.value/100));
   $('#chk-planes').addEventListener('change', e => { planes.visible = e.target.checked; });
-  $('#unfold').addEventListener('input', e => setUnfold(e.target.value/100, false));
+  $('#unfold').addEventListener('input', e => { partRoot.visible = true; setUnfold(e.target.value/100, false); });
   document.querySelectorAll('#views .btn').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
   $('#chk-ortho').addEventListener('change', e => setOrtho(e.target.checked));
   document.querySelectorAll('#rots .btn').forEach(b => b.addEventListener('click', () => rotatePart(b.dataset.rot)));
@@ -988,7 +1021,7 @@ function init(){
   let last = 0;
   renderer.setAnimationLoop((t, frame) => {
     const dt = Math.min(0.05, (t-last)/1000); last = t;
-    if(mode==='vr') handleVR(dt);
+    if(mode!=='desktop') handleVR(dt);
     if(mode==='ar') handleAR(frame);
     if(unfold !== unfoldTarget){
       const step = dt*1.4;
@@ -1008,6 +1041,16 @@ function init(){
   });
 
   msg.hidden = true; window.__mgReady = true;
+  window.__mg = {
+    enterVR, enterAR, iosAR,
+    state: () => ({mode, current, cutMode, unfold}),
+    preview(m){
+      setOrtho(false); mode = m; applyMode();
+      if(m==='vr'){ persp.position.set(0.25,1.6,0.9); persp.lookAt(-0.2,1.25,-1.2); }
+      else if(m==='ar'){ persp.position.set(0.25,0.05,0); persp.lookAt(0,-0.25,-0.7); }
+      else setView('iso');
+    }
+  };
   detectXR();
   setTimeout(() => {
     try{ prepareImages(); newQuestion(); }
@@ -1021,12 +1064,15 @@ function init(){
     qrNote.textContent = 'QR kod sayt oʻz manzilida (masalan, GitHub Pages) ochilganda shu yerda chiqadi.';
   } else {
     const url = location.origin + location.pathname;
-    $('#qr-url').textContent = url;
     if(window.qrcode){
       const q = window.qrcode(0,'M'); q.addData(url); q.make();
       qrCode.innerHTML = q.createSvgTag(4, 8); qrCode.hidden = false;
       qrNote.textContent = 'Telefon kamerasini QR kodga qarating.';
-    } else qrNote.textContent = 'Telefonda shu manzilni oching:';
+      const mini = $('#qr-lab');
+      if(mini && !/Android|iPhone|iPad|iPod|Quest|OculusBrowser/i.test(navigator.userAgent||'')){
+        mini.querySelector('.code').innerHTML = q.createSvgTag(2, 6); mini.hidden = false;
+      }
+    } else qrNote.textContent = 'QR kodni yaratib boʻlmadi. Sahifani yangilab koʻring.';
   }
 }
 try{ init(); }

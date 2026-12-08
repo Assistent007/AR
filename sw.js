@@ -1,5 +1,5 @@
 // Muhandislik grafikasi VR/AR laboratoriyasi: oflayn ishlash uchun kesh
-const CACHE = 'mg-v1';
+const CACHE = 'mg-v2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 const LIB_HOSTS = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
